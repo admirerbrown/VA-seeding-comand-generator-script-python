@@ -1,6 +1,6 @@
 # VA Core Command Bundle
 
-A standalone, plug-and-play package providing the command generation and validation logic formerly embedded in the larger automation repo. Designed so teams can consume the functionality without pulling in the legacy codebase.
+A standalone, plug-and-play package providing the command generation and validation logic for seeding VA-history files(CAS, CINSX) others to be added soon. 
 
 ## Features
 
@@ -85,3 +85,6 @@ Use the provided virtual environment or install into your own environment before
 - `.env` loading is non-destructive—existing environment variables win.
 - The package keeps logic identical to the legacy implementation; only paths are configurable.
 - Warnings about `runpy` are suppressed via lazy imports in `core/__init__.py`.
+
+
+currently integrates with n8n workflow automation so only use as standalone when debugging or choice.
