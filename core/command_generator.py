@@ -35,7 +35,7 @@ class CommandGenerator:
         self.clientRef= 'HC'
         self.assetRef=None
         self.env = env
-        self.hist_types = ['CAS','INSX','BM']
+        self.hist_types = ['CAS','INSX','BMPERFSUM','MDPERFSUM']
         self.quiet = quiet
 
     def _log(self, level, message, *args, **kwargs):
@@ -124,24 +124,24 @@ class CommandGenerator:
 
         if self.assetRef is not None:
             # prefer an existing package_ref; if missing and file_type is CAS, default to 'CAS'
-            pkgRef = self.package_ref if self.package_ref else ( 'CAS' if self.file_type == 'CAS' else None )
-            # if this invocation is for CAS, force CAS commands
-            if self.file_type == 'CAS':
-                pkgRef = 'CAS'
-                self.package_ref = 'CAS'
-
-            # only build CAS command set when pkgRef is CAS
-            # persist the default back to self.package_ref when we chose it earlier
+            # print(self.assetRef, "line121", self.package_ref)
+            
+            pkgRef = self.package_ref if self.file_type=='INSX' else ( str(self.package_ref).split('-')[-1])
+           
+            # only use the last part of the original package_ref if not INSX seeding
             if pkgRef and not self.package_ref:
                 self.package_ref = pkgRef
 
             # CAS: build CAS command set only when pkgRef == 'CAS'
-            if self.file_type == 'CAS' and pkgRef == 'CAS':
+            if self.file_type != 'INSX':
                 # compute a variant fileversion for downstream CAS steps by appending the asset prefix
                 asset_prefix = str(self.assetRef).split('-')[0] if self.assetRef else ''
                 
+                if self.file_type == 'BMPERFSUM':
+                    self.clientRef = self.assetRef.split('-')[0]
+                
                 new_fileversion = f"{self.fileversion}-{asset_prefix}" if asset_prefix else str(self.fileversion)
-                print(self.assetRef, self.file_type, 'line141')
+                # print(self.assetRef, self.file_type, 'line141')
                 commands = {
                     "add_hist": f"node dist/esm/nag-seeding-tools.js hist add_hist --package_ref={pkgRef} --client_ref={self.clientRef} --asset_ref={self.assetRef} --env={self.env} --file_version={new_fileversion} --start_date={self.start_date} --end_date={self.end_date} --filepath=\"{filepath}\" --skip_cache_refresh",
                     "cleanup_splits": f"node dist/esm/nag-seeding-tools.js hist cleanup_splits --package_ref={pkgRef} --client_ref={self.clientRef} --asset_ref={self.assetRef} --env={self.env} --file_version={new_fileversion} --start_date={self.start_date} --end_date={self.end_date} --skip_cache_refresh",
@@ -184,6 +184,8 @@ class CommandGenerator:
     
             elif file_type == 'CAS':
                 entity_ref = extract_package_ref_from_meta(entity_sheet, 'entityRef')
+            elif file_type == 'BMPERFSUM':
+                entity_ref = extract_package_ref_from_meta(entity_sheet, 'entityRef')
     
         except Exception as e:
             self._log('exception', f"Error extracting entity ref for {file_type}: {e}")
@@ -224,14 +226,19 @@ class CommandGenerator:
             sheet_names = workbook.sheet_names
     
 
-            # Look for meta / valuation sheets
+            # Look for meta / valuation / return_1m sheets
             meta_sheet = None
             valuation_sheet = None
+            return_1m_sheet = None
+            
             for sheet_name in sheet_names:
                 if 'meta' in sheet_name.lower() or '<meta>' in sheet_name.lower():
                     meta_sheet = sheet_name
+                    # print ('meta sheet found: line 233')
                 if 'valuation' in sheet_name.lower() or 'valuation | me' in sheet_name.lower():
                     valuation_sheet = sheet_name
+                if 'return' in sheet_name.lower() or 'return | 1M' in sheet_name.lower():
+                    return_1m_sheet = sheet_name
 
             # local helper to process a sheet 
             def process_sheet_local(sheet_name: str, set_package_ref: bool, expected_file_type: str):
@@ -242,14 +249,18 @@ class CommandGenerator:
                     if set_package_ref:
                         # meta sheet: extract package_ref and store metadata
                         self.package_ref = extract_package_ref_from_meta(sheet_data, 'packageRef')
+                        # print(self.package_ref, 'line 247')
     
                         self.file_type = self.package_ref.split('-')[-1] if self.package_ref else None
+                        # print(self.file_type, 'line 247')
                    
 
                     # if we have a package_ref and file_type matches expected, generate commands
                     if self.package_ref is not None and self.file_type in self.hist_types:
-                        if self.file_type == expected_file_type:
+                        print(self.file_type, expected_file_type, 'line 267')
+                        if self.file_type:
                             self._log('debug', f"Generating {self.file_type} Commands ")
+                            # print(f"Generating {self.file_type} Commands ")
                             entity_sheet = sheet_data
                             commands = self.fetch_cmd(entity_sheet, str(file_path))
                             if commands:
@@ -268,10 +279,15 @@ class CommandGenerator:
                         result['has_meta'] = False
 
             if meta_sheet:
-                process_sheet_local(meta_sheet, set_package_ref=True, expected_file_type='INSX')
-
+                process_sheet_local(meta_sheet, set_package_ref=True, expected_file_type=self.file_type)
+                # print('expected_file_type:', self.file_type)
+                
+        
             if valuation_sheet:
                 process_sheet_local(valuation_sheet, set_package_ref=False, expected_file_type='CAS')
+                
+            if return_1m_sheet:
+                process_sheet_local(return_1m_sheet, set_package_ref=False, expected_file_type=self.file_type)
             else:
                 result['has_meta'] = False
 

@@ -1,6 +1,6 @@
 # VA Core Command Bundle
 
-A standalone, plug-and-play package providing the command generation and validation logic for seeding VA-history files(CAS, CINSX) others to be added soon. 
+A standalone, plug-and-play package providing the command generation and validation logic for seeding VA-history files (CAS, INSX, BMPERFSUM) others to be added soon. 
 
 ## Features
 
